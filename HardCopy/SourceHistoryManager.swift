@@ -13,7 +13,7 @@ enum SourceHistoryManager {
 
         // Save for 1-hour auto-fill
         let entry: [String: Any] = ["source": source, "timestamp": Date().timeIntervalSince1970]
-        UserDefaults.standard.set(entry, forKey: "lastSnippetSource")
+        TestMode.defaults.set(entry, forKey: "lastSnippetSource")
 
         // Also save to history
         var history = loadSourceHistory()
@@ -29,11 +29,11 @@ enum SourceHistoryManager {
             history = Array(history.prefix(10))
         }
 
-        UserDefaults.standard.set(history, forKey: "sourceHistory")
+        TestMode.defaults.set(history, forKey: "sourceHistory")
     }
 
     static func load(within seconds: TimeInterval = 3600) -> String? {
-        guard let entry = UserDefaults.standard.dictionary(forKey: "lastSnippetSource"),
+        guard let entry = TestMode.defaults.dictionary(forKey: "lastSnippetSource"),
               let source = entry["source"] as? String,
               let timestamp = entry["timestamp"] as? TimeInterval else { return nil }
 
@@ -42,7 +42,7 @@ enum SourceHistoryManager {
     }
 
     static func loadSourceHistory() -> [String] {
-        return UserDefaults.standard.stringArray(forKey: "sourceHistory") ?? []
+        return TestMode.defaults.stringArray(forKey: "sourceHistory") ?? []
     }
 }
 

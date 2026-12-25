@@ -2,10 +2,12 @@ import SwiftUI
 import AVFoundation
 
 struct CameraView: UIViewControllerRepresentable {
+    var onIssue: (CameraIssue) -> Void
     var onFrameCaptured: (CGImage, AVCaptureVideoPreviewLayer) -> Void
 
     func makeUIViewController(context: Context) -> CameraViewController {
         let controller = CameraViewController()
+        controller.onIssue = onIssue
         controller.onFrameCaptured = onFrameCaptured
         return controller
     }
@@ -19,6 +21,7 @@ class CameraViewController: UIViewController {
     private let captureSession = AVCaptureSession()
     private var previewLayer: AVCaptureVideoPreviewLayer!
     private let videoOutput = AVCaptureVideoDataOutput()
+    var onIssue: ((CameraIssue) -> Void)?
     var onFrameCaptured: ((CGImage, AVCaptureVideoPreviewLayer) -> Void)?
     private let ciContext = CIContext()
     private var captureNextFrame = false
@@ -38,11 +41,11 @@ class CameraViewController: UIViewController {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 DispatchQueue.main.async {
-                    granted ? self.setupCamera() : self.showPermissionDeniedMessage()
+                    granted ? self.setupCamera() : self.report(.accessDenied)
                 }
             }
         default:
-            showPermissionDeniedMessage()
+            report(.accessDenied)
         }
     }
 
@@ -51,6 +54,7 @@ class CameraViewController: UIViewController {
               let input = try? AVCaptureDeviceInput(device: camera),
               captureSession.canAddInput(input) else {
             print("⚠️ Failed to set up camera input.")
+            report(.unavailable)
             return
         }
 
@@ -114,14 +118,11 @@ class CameraViewController: UIViewController {
         }
     }
 
-    private func showPermissionDeniedMessage() {
-        let label = UILabel()
-        label.text = "Camera permission denied.\nGo to Settings to enable."
-        label.textColor = .systemBackground
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.frame = view.bounds
-        view.addSubview(label)
+    private func report(_ issue: CameraIssue) {
+        // Deferred, because this can run while SwiftUI is still building the view
+        DispatchQueue.main.async { [weak self] in
+            self?.onIssue?(issue)
+        }
     }
 
     override func viewDidLayoutSubviews() {

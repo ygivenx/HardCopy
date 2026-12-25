@@ -1,0 +1,54 @@
+name: iOS tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick an iPhone simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+          id=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[]
+              | select(.key | test("iOS-(1[89]|[2-9][0-9])-"))
+              | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          test -n "$id" && test "$id" != null
+          echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project ClikCopy.xcodeproj \
+            -scheme ClikCopy \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath result.xcresult \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning: .*HardCopy|Test [Cc]ase|Test .*(passed|failed)|✔|✘|\*\* "
+
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            screenshots
+            build.log

@@ -14,16 +14,20 @@ struct SelectableTextView: UIViewRepresentable {
         let textView = InterceptingTextView()
         textView.isEditable = false
         textView.isSelectable = true
-        textView.delegate = context.coordinator
         textView.backgroundColor = .clear
         textView.font = UIFont.preferredFont(forTextStyle: .body)
         textView.textColor = UIColor.label
         textView.text = text
+        textView.accessibilityIdentifier = "scannedText"
+        textView.delegate = context.coordinator
         return textView
     }
 
     func updateUIView(_ uiView: InterceptingTextView, context: Context) {
-        uiView.text = text
+        // Setting the text clears the selection, so only do it when the text changed
+        if uiView.text != text {
+            uiView.text = text
+        }
     }
 
     func makeCoordinator() -> Coordinator {

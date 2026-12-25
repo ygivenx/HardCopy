@@ -111,6 +111,12 @@ struct ContentView: View {
     @State private var snippetTags: [String] = []
     @State private var tagInput: String = ""
     @State private var showSourceEditor = false
+    @State private var cameraIssue: CameraIssue? = CameraIssue.current
+    @State private var isScanning = false
+    @State private var scanAttempt = 0
+    @State private var scanMessage: String?
+    @State private var isFinishingSave = false
+    @Environment(\.scenePhase) private var scenePhase
 
     let predefinedTags = ["book-snippet", "idea", "quote", "definition", "reference", "question", "insight", "research"]
 
@@ -119,71 +125,19 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
-                // App Header
-                HStack {
-                    Text("ClikCopy")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .foregroundColor(Color(.label))
-                        .padding(.leading)
-
-                    Spacer()
-
-                    Button(action: {
-                        showingSnippetViewer = true
-                    }) {
-                        Image(systemName: "list.bullet")
-                            .imageScale(.large)
-                            .padding()
-                    }
-                    .accessibilityLabel("View saved snippets")
-                }
+                header
 
                 Spacer()
 
-                if !isCameraMinimized {
+                if !isCameraMinimized, let cameraIssue {
+                    CameraIssueView(issue: cameraIssue)
+                        .cornerRadius(16)
+                        .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 2)
+                        .padding(.horizontal)
+                } else if !isCameraMinimized {
                     ZStack {
-                        CameraView { cgImage, previewLayer in
-                            // This callback is called on videoQueue (background thread)
-                            // We need to access UIKit/AVFoundation on main thread
-                            DispatchQueue.main.async {
-                                let cameraHeight: CGFloat = 300
-                                let highlightHeight: CGFloat = 150
-                                let screenWidth = UIScreen.main.bounds.width
-                                let cameraWidth = screenWidth - 32
-
-                                // Calculate overlay rectangle in preview layer coordinates
-                                let topPadding = (cameraHeight - highlightHeight) / 2
-                                let overlayRect = CGRect(
-                                    x: 16,  // padding from CameraOverlay
-                                    y: topPadding,
-                                    width: cameraWidth - 32,  // subtract both sides padding
-                                    height: highlightHeight
-                                )
-
-                                // Do coordinate conversion on main thread (required by AVFoundation)
-                                let topLeft = previewLayer.captureDevicePointConverted(fromLayerPoint: overlayRect.origin)
-                                let bottomRight = previewLayer.captureDevicePointConverted(
-                                    fromLayerPoint: CGPoint(x: overlayRect.maxX, y: overlayRect.maxY)
-                                )
-
-                                // Move heavy processing to background thread
-                                DispatchQueue.global(qos: .userInitiated).async {
-                                    if let cropped = cropImageToNormalizedRect(from: cgImage, topLeft: topLeft, bottomRight: bottomRight) {
-                                        let recognizer = TextRecognizer()
-                                        recognizer.recognizeText(from: cropped) { result in
-                                            DispatchQueue.main.async {
-                                                recognizedText = result
-                                                withAnimation {
-                                                    isCameraMinimized = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .frame(height: 300)
+                        cameraPreview
+                            .frame(height: 300)
 
                         // Overlay with highlighted region
                         CameraOverlay(highlightHeight: 150)
@@ -196,9 +150,8 @@ struct ContentView: View {
                 if isCameraMinimized {
                     SelectableTextView(text: cleanRecognizedText(recognizedText), selectedText: $selectedText)
                         .frame(minHeight: 150, maxHeight: .infinity)
-                        .foregroundColor(Color(.label))
                         .padding()
-                        .background(Color.white)
+                        .background(Theme.card)
                         .cornerRadius(16)
                         .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 2)
                         .padding()
@@ -208,7 +161,7 @@ struct ContentView: View {
                         HStack {
                             HStack(spacing: 8) {
                                 Image(systemName: "book.fill")
-                                    .foregroundColor(Color(red: 37/255, green: 99/255, blue: 235/255))
+                                    .foregroundColor(Theme.accent)
 
                                 Text(snippetSource)
                                     .font(.subheadline)
@@ -226,8 +179,9 @@ struct ContentView: View {
                                 }) {
                                     Image(systemName: "pencil")
                                         .imageScale(.medium)
-                                        .foregroundColor(Color(red: 100/255, green: 116/255, blue: 139/255))
+                                        .foregroundColor(Theme.mutedText)
                                 }
+                                .accessibilityLabel("Edit source")
 
                                 Button(action: {
                                     withAnimation {
@@ -239,10 +193,11 @@ struct ContentView: View {
                                         .imageScale(.medium)
                                         .foregroundColor(Color(red: 239/255, green: 68/255, blue: 68/255))
                                 }
+                                .accessibilityLabel("Remove source")
                             }
                         }
                         .padding()
-                        .background(Color.white)
+                        .background(Theme.card)
                         .cornerRadius(16)
                         .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 2)
                         .padding(.horizontal)
@@ -253,27 +208,20 @@ struct ContentView: View {
                         }) {
                             Label("Add Source", systemImage: "plus")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(Color(red: 37/255, green: 99/255, blue: 235/255))
+                                .foregroundColor(Theme.accent)
                                 .padding()
                                 .frame(maxWidth: .infinity)
-                                .background(Color.white)
+                                .background(Theme.card)
                                 .cornerRadius(16)
                                 .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 2)
                         }
                         .padding(.horizontal)
-                        .sheet(isPresented: $showSourceEditor) {
-                            SourceEntryModal(source: $snippetSource, onSave: {
-                                if snippetTags.isEmpty {
-                                    snippetTags = ["book-snippet"]
-                                }
-                            })
-                        }
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Tags:")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(Color(red: 100/255, green: 116/255, blue: 139/255))
+                            .foregroundColor(Theme.mutedText)
                             .padding(.horizontal)
 
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -289,7 +237,7 @@ struct ContentView: View {
                                     }) {
                                         Text(tag)
                                             .font(.system(size: 13, weight: .medium))
-                                            .foregroundColor(isSelected ? Color.white : Color(red: 100/255, green: 116/255, blue: 139/255))
+                                            .foregroundColor(isSelected ? Color.white : Theme.mutedText)
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
                                             .background(
@@ -300,7 +248,7 @@ struct ContentView: View {
                                                     endPoint: .bottomTrailing
                                                 ) :
                                                 LinearGradient(
-                                                    colors: [Color.white, Color.white],
+                                                    colors: [Theme.card, Theme.card],
                                                     startPoint: .topLeading,
                                                     endPoint: .bottomTrailing
                                                 )
@@ -319,12 +267,9 @@ struct ContentView: View {
                     HStack(spacing: 12) {
                         // Save Button
                         Button(action: {
-                            let cleanedSelected = cleanRecognizedText(selectedText)
-                            let cleanedFull = cleanRecognizedText(recognizedText)
-                            let textToSave = cleanedSelected.isEmpty ? cleanedFull : cleanedSelected
-
-                            let newSnippet = Snippet(text: textToSave, source: snippetSource, tags: snippetTags)
+                            let newSnippet = Snippet(text: textToUse, source: snippetSource, tags: snippetTags)
                             snippetsManager.addSnippet(newSnippet)
+                            isFinishingSave = true
 
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
 
@@ -336,16 +281,15 @@ struct ContentView: View {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                                 withAnimation {
                                     showCopiedToast = false
-                                    recognizedText = ""
-                                    selectedText = ""
-                                    isCameraMinimized = false
+                                    isFinishingSave = false
+                                    returnToCamera()
                                 }
                             }
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.and.arrow.down.fill")
                                     .imageScale(.medium)
-                                Text("Save")
+                                Text(hasSelection ? "Save selected text" : "Save all text")
                                     .font(.system(size: 16, weight: .semibold))
                             }
                             .foregroundColor(.white)
@@ -364,11 +308,7 @@ struct ContentView: View {
 
                         // Copy Button
                         Button(action: {
-                            let cleanedSelected = cleanRecognizedText(selectedText)
-                            let cleanedFull = cleanRecognizedText(recognizedText)
-                            let textToCopy = cleanedSelected.isEmpty ? cleanedFull : cleanedSelected
-
-                            UIPasteboard.general.string = textToCopy
+                            UIPasteboard.general.string = textToUse
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
 
                             toastMessage = "Copied ✅"
@@ -397,31 +337,26 @@ struct ContentView: View {
                                 .cornerRadius(16)
                                 .shadow(color: Color(red: 37/255, green: 99/255, blue: 235/255).opacity(0.35), radius: 7, x: 0, y: 4)
                         }
+                        .accessibilityLabel(hasSelection ? "Copy selected text" : "Copy all text")
                     }
                     .padding(.horizontal)
+                    .disabled(isFinishingSave)
                 }
                 
                 Spacer()
 
-                Button(action: {
-                    NotificationCenter.default.post(name: .triggerScan, object: nil)
-                }) {
-                    Text("Scan")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(red: 37/255, green: 99/255, blue: 235/255), Color(red: 29/255, green: 78/255, blue: 216/255)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .cornerRadius(16)
-                        .shadow(color: Color(red: 37/255, green: 99/255, blue: 235/255).opacity(0.35), radius: 7, x: 0, y: 4)
+                if !isCameraMinimized && cameraIssue == nil {
+                    if let scanMessage {
+                        Text(scanMessage)
+                            .font(.subheadline)
+                            .foregroundColor(.primary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                            .padding(.bottom, 12)
+                    }
+
+                    scanButton
                 }
-                .padding(.horizontal)
 
                 Spacer()
 
@@ -430,9 +365,16 @@ struct ContentView: View {
                     .foregroundColor(Color(.secondaryLabel))
                     .padding(.bottom, 50)
             }
-            .background(Color(red: 248/255, green: 250/255, blue: 252/255))
+            .background(Theme.screen)
             .sheet(isPresented: $showingSnippetViewer) {
                 SnippetListView(manager: snippetsManager)
+            }
+            .sheet(isPresented: $showSourceEditor) {
+                SourceEntryModal(source: $snippetSource, onSave: {
+                    if snippetTags.isEmpty {
+                        snippetTags = ["book-snippet"]
+                    }
+                })
             }
 
             if showCopiedToast {
@@ -450,25 +392,194 @@ struct ContentView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .triggerScan)) { _ in
-            withAnimation {
-                isCameraMinimized = false
-                recognizedText = ""
-                selectedText = ""
-                
-                // Load last-used source if it's recent
-                print("Finding recent sources...")
-                if let recent = SourceHistoryManager.load() {
-                    snippetSource = recent
-                    if snippetTags.isEmpty {
-                        snippetTags = ["book-snippet"]
+        .onChange(of: scenePhase) { _, phase in
+            // Camera access may have changed in Settings
+            if phase == .active, cameraIssue == .accessDenied {
+                cameraIssue = CameraIssue.current
+            }
+        }
+    }
+
+    // MARK: - Parts
+
+    private var header: some View {
+        HStack {
+            if isCameraMinimized {
+                Button(action: {
+                    withAnimation {
+                        returnToCamera()
                     }
-                } else {
-                    snippetSource = ""
-                    snippetTags = []
+                }) {
+                    Label("Retake", systemImage: "arrow.counterclockwise")
+                        .font(.headline)
+                        .foregroundColor(Theme.accent)
+                        .padding()
+                }
+                .disabled(isFinishingSave)
+            } else {
+                Text("ClikCopy")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+                    .foregroundColor(Color(.label))
+                    .padding(.leading)
+            }
+
+            Spacer()
+
+            Button(action: {
+                showingSnippetViewer = true
+            }) {
+                Image(systemName: "list.bullet")
+                    .imageScale(.large)
+                    .padding()
+            }
+            .accessibilityLabel("View saved snippets")
+        }
+    }
+
+    @ViewBuilder
+    private var cameraPreview: some View {
+        if let sample = TestMode.scanImage {
+            Color.clear
+                .overlay(Image(uiImage: sample).resizable().scaledToFill())
+                .clipped()
+                .accessibilityHidden(true)
+        } else {
+            CameraView(onIssue: { cameraIssue = $0 }) { cgImage, previewLayer in
+                // This callback is called on videoQueue (background thread)
+                // We need to access UIKit/AVFoundation on main thread
+                DispatchQueue.main.async {
+                    recognizeHighlightedText(in: cgImage, previewLayer: previewLayer)
                 }
             }
         }
+    }
+
+    private var scanButton: some View {
+        Button(action: startScan) {
+            HStack(spacing: 8) {
+                if isScanning {
+                    ProgressView()
+                        .tint(.white)
+                }
+                Text(isScanning ? "Scanning…" : "Scan")
+                    .font(.system(size: 18, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 37/255, green: 99/255, blue: 235/255), Color(red: 29/255, green: 78/255, blue: 216/255)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .cornerRadius(16)
+            .shadow(color: Color(red: 37/255, green: 99/255, blue: 235/255).opacity(0.35), radius: 7, x: 0, y: 4)
+        }
+        .disabled(isScanning)
+        .padding(.horizontal)
+    }
+
+    // MARK: - Text to save or copy
+
+    private var hasSelection: Bool {
+        !cleanRecognizedText(selectedText).isEmpty
+    }
+
+    private var textToUse: String {
+        cleanRecognizedText(hasSelection ? selectedText : recognizedText)
+    }
+
+    // MARK: - Scanning
+
+    private func startScan() {
+        isScanning = true
+        scanMessage = nil
+        scanAttempt += 1
+        let attempt = scanAttempt
+
+        // Load last-used source if it's recent
+        if let recent = SourceHistoryManager.load() {
+            snippetSource = recent
+            if snippetTags.isEmpty {
+                snippetTags = ["book-snippet"]
+            }
+        } else {
+            snippetSource = ""
+            snippetTags = []
+        }
+
+        if let sample = TestMode.scanImage?.cgImage {
+            recognize(sample, attempt: attempt)
+        } else {
+            NotificationCenter.default.post(name: .triggerScan, object: nil)
+        }
+
+        // The camera may never deliver a frame, for example when another app is using it
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+            if isScanning && scanAttempt == attempt {
+                failScan("The scan didn't finish. Try again.")
+            }
+        }
+    }
+
+    private func recognizeHighlightedText(in cgImage: CGImage, previewLayer: AVCaptureVideoPreviewLayer) {
+        let cameraHeight: CGFloat = 300
+        let highlightHeight: CGFloat = 150
+        let screenWidth = UIScreen.main.bounds.width
+        let cameraWidth = screenWidth - 32
+
+        // Calculate overlay rectangle in preview layer coordinates
+        let topPadding = (cameraHeight - highlightHeight) / 2
+        let overlayRect = CGRect(
+            x: 16,  // padding from CameraOverlay
+            y: topPadding,
+            width: cameraWidth - 32,  // subtract both sides padding
+            height: highlightHeight
+        )
+
+        // Coordinate conversion has to happen on the main thread (required by AVFoundation)
+        if let cropped = cropToHighlightRegion(from: cgImage, previewLayer: previewLayer, overlayRect: overlayRect) {
+            recognize(cropped, attempt: scanAttempt)
+        } else {
+            failScan("The scan didn't finish. Try again.")
+        }
+    }
+
+    private func recognize(_ image: CGImage, attempt: Int) {
+        TextRecognizer().recognizeText(from: image) { result in
+            DispatchQueue.main.async {
+                // Ignore a result that arrives after its scan was given up on
+                guard isScanning, scanAttempt == attempt else { return }
+
+                if cleanRecognizedText(result).isEmpty {
+                    failScan("No text found. Move closer or add light.")
+                    return
+                }
+
+                isScanning = false
+                recognizedText = result
+                selectedText = ""
+                withAnimation {
+                    isCameraMinimized = true
+                }
+            }
+        }
+    }
+
+    private func failScan(_ message: String) {
+        isScanning = false
+        scanMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
+    }
+
+    private func returnToCamera() {
+        recognizedText = ""
+        selectedText = ""
+        scanMessage = nil
+        isCameraMinimized = false
     }
 }
 
