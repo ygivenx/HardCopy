@@ -11,9 +11,12 @@ import Foundation
 class SnippetsManager: ObservableObject {
     @Published private(set) var snippets: [Snippet] = []
 
-    private let fileName = "snippets.json"
+    private let fileName = TestMode.snippetsFileName
 
     init() {
+        if TestMode.isActive {
+            try? FileManager.default.removeItem(at: getFileURL())
+        }
         loadSnippets()
     }
 

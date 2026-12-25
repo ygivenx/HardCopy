@@ -13,6 +13,7 @@ struct SourceEntryModal: View {
     var onSave: () -> Void
 
     @State private var tempSource: String = ""
+    @State private var isEditing = false
     @State private var recentSources: [String] = []
 
     var body: some View {
@@ -45,7 +46,7 @@ struct SourceEntryModal: View {
                     }
                 }
             }
-            .navigationTitle("Add Source")
+            .navigationTitle(isEditing ? "Edit Source" : "Add Source")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
@@ -66,6 +67,7 @@ struct SourceEntryModal: View {
         }
         .onAppear {
             tempSource = source
+            isEditing = !source.isEmpty
             recentSources = loadSourceHistory()
         }
     }
