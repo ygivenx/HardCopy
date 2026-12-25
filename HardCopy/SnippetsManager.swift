@@ -25,6 +25,12 @@ class SnippetsManager: ObservableObject {
         saveSnippets()
     }
     
+    func updateSnippet(_ snippet: Snippet) {
+        guard let index = snippets.firstIndex(where: { $0.id == snippet.id }) else { return }
+        snippets[index] = snippet
+        saveSnippets()
+    }
+
     func deleteSnippet(_ snippet: Snippet) {
         snippets.removeAll { $0.id == snippet.id }
         saveSnippets()
@@ -38,7 +44,7 @@ class SnippetsManager: ObservableObject {
     private func saveSnippets() {
         do {
             let data = try JSONEncoder().encode(snippets)
-            try data.write(to: getFileURL())
+            try data.write(to: getFileURL(), options: .atomic)
         } catch {
             print("❌ Failed to save snippets: \(error)")
         }
