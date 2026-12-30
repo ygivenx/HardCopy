@@ -1,0 +1,98 @@
+name: TestFlight
+
+# Run by hand from the Actions tab to send the main branch to TestFlight.
+# Pull requests that change this file or the project only check that it builds.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/testflight.yml
+      - ClikCopy.xcodeproj/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.ref }}
+
+jobs:
+  archive:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Signed in the next job, so that no app code runs next to the Apple key
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ClikCopy.xcodeproj \
+            -scheme ClikCopy \
+            -destination "generic/platform=iOS" \
+            -archivePath ClikCopy.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning:|\*\* "
+          plutil -p ClikCopy.xcarchive/Products/Applications/ClikCopy.app/Info.plist
+          tar -cf ClikCopy.xcarchive.tar ClikCopy.xcarchive
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: archive
+          path: ClikCopy.xcarchive.tar
+          retention-days: 1
+
+  upload:
+    needs: archive
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    # Holds the Apple key, and should allow only the main branch
+    environment: testflight
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archive
+
+      - name: Sign and upload
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'VAMAVKH9FQ' }}
+        run: |
+          for name in KEY_ID ISSUER_ID PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::ASC_$name is missing from the testflight environment's secrets"
+              exit 1
+            fi
+          done
+
+          tar -xf ClikCopy.xcarchive.tar
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$PRIVATE_KEY" > "$key")
+
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+
+          xcodebuild -exportArchive \
+            -archivePath ClikCopy.xcarchive \
+            -exportOptionsPlist ExportOptions.plist \
+            -exportPath export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
