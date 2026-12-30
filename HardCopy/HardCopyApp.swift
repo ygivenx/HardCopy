@@ -12,6 +12,7 @@ struct HardCopyApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(TestMode.usesDarkMode ? .dark : nil)
         }
     }
 }

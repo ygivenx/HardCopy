@@ -6,36 +6,26 @@
 //
 
 import Vision
-import UIKit
 
 class TextRecognizer {
-    func recognizeText(from image: CGImage, completion: @escaping (String) -> Void) {
-        let request = VNRecognizeTextRequest { request, error in
-            guard error == nil else {
-                print("Text recognition error: \(error!.localizedDescription)")
-                completion("")
-                return
-            }
-
-            let recognizedStrings = request.results?
-                .compactMap { $0 as? VNRecognizedTextObservation }
-                .compactMap { $0.topCandidates(1).first?.string } ?? []
-
-            let combinedText = recognizedStrings.joined(separator: "\n")
-            completion(combinedText)
-        }
-
-        request.recognitionLanguages = ["en-US"]
-        request.recognitionLevel = .accurate
-
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+    /// Calls back on a background queue, with no lines if recognition fails.
+    func recognizeLines(in image: CGImage, completion: @escaping ([RecognizedLine]) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLanguages = ["en-US"]
+            request.recognitionLevel = .accurate
+
             do {
-                try handler.perform([request])
+                try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
             } catch {
                 print("Failed to perform text recognition: \(error)")
-                completion("")
             }
+
+            completion((request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map {
+                    RecognizedLine(text: $0.string, box: observation.boundingBox)
+                }
+            })
         }
     }
 }

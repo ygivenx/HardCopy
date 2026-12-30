@@ -52,14 +52,14 @@ struct CameraIssueView: View {
                         openURL(url)
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(Color(red: 37/255, green: 99/255, blue: 235/255))
+                .buttonStyle(MainButtonStyle())
+                .fixedSize()
+                .padding(.top, 8)
             }
         }
         .padding(24)
-        .frame(maxWidth: .infinity, minHeight: 300)
-        .background(Theme.card)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.screen)
     }
 
     private var title: String {

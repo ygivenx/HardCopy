@@ -15,6 +15,9 @@ enum TestMode {
     /// Behaves as if camera access was denied.
     static let cameraDenied = hasArgument("-uiTestCameraDenied")
 
+    /// Uses the dark appearance, because changing the simulator's own has no effect on some versions.
+    static let usesDarkMode = hasArgument("-uiTestDark")
+
     static let isActive = usesSamplePage || usesBlankPage || cameraDenied
 
     /// Tests keep their data apart, so running them never touches real snippets.

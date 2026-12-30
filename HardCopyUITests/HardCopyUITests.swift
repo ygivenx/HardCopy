@@ -14,11 +14,6 @@ final class HardCopyUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .light
-    }
-
-    override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
     }
 
     func testDeniedCameraOffersSettings() {
@@ -26,99 +21,151 @@ final class HardCopyUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Camera access is off"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Open Settings"].isHittable)
-        XCTAssertFalse(app.buttons["Scan"].exists)
+        XCTAssertFalse(app.buttons["Scan page"].isEnabled)
         capture("Camera denied, light")
 
-        XCUIDevice.shared.appearance = .dark
+        launch("-uiTestCameraDenied", "-uiTestDark")
+        XCTAssertTrue(app.staticTexts["Camera access is off"].waitForExistence(timeout: 10))
+        assertDark()
         capture("Camera denied, dark")
     }
 
     func testBlankPageStaysOnCamera() {
         launch("-uiTestBlankPage")
-        app.buttons["Scan"].tap()
+        app.buttons["Scan page"].tap()
 
-        XCTAssertTrue(app.staticTexts["No text found. Move closer or add light."].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.textViews["scannedText"].exists)
-        XCTAssertTrue(app.buttons["Scan"].isEnabled)
+        XCTAssertTrue(app.staticTexts["No text found. Move closer or turn on the light."].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Retake"].exists)
+        XCTAssertTrue(app.buttons["Scan page"].isEnabled)
         capture("No text found")
     }
 
     func testRetakeReturnsToCamera() {
         scanSamplePage()
-        XCTAssertFalse(app.buttons["Scan"].exists)
-
         app.buttons["Retake"].tap()
 
-        XCTAssertTrue(app.buttons["Scan"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.textViews["scannedText"].exists)
+        XCTAssertTrue(app.buttons["Retake"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Scan page"].isHittable)
     }
 
-    func testSourceCanBeEditedAndRemoved() {
+    func testTappedSentenceIsSavedAndCanBeUndone() {
         scanSamplePage()
-        app.buttons["Add Source"].tap()
-        let field = app.textFields.firstMatch
+        tapPageText()
+        capture("One sentence picked")
+
+        app.buttons["Save and copy 1 sentence"].tap()
+        XCTAssertTrue(app.staticTexts["Copied and saved"].waitForExistence(timeout: 5))
+        capture("Saved")
+
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["Save and copy 1 sentence"].waitForExistence(timeout: 5))
+        app.buttons["Save and copy 1 sentence"].tap()
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 5))
+
+        app.buttons["Library"].tap()
+        XCTAssertTrue(app.staticTexts["No book"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Edit passage").count, 1)
+    }
+
+    func testBookStaysSetAndLibraryCanBeEdited() {
+        launch("-uiTestSamplePage")
+        app.buttons["book"].tap()
+        let field = app.textFields["New book title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("The Hobbit")
+        capture("Book picker")
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.buttons["Book: The Hobbit"].waitForExistence(timeout: 5))
+        capture("Camera")
+
+        for _ in 1...2 {
+            scan()
+            app.buttons["Save and copy the whole page"].tap()
+            XCTAssertTrue(app.staticTexts["Copied and saved to The Hobbit"].waitForExistence(timeout: 5))
+        }
+
+        app.buttons["Library"].tap()
+        let editButtons = app.buttons.matching(identifier: "Edit passage")
+        XCTAssertTrue(editButtons.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["The Hobbit"].exists)
+
+        editButtons.firstMatch.tap()
+        let text = app.textViews["Passage text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue((text.value as? String ?? "").contains("adventure"))
+        capture("Edit passage")
+        text.tap()
+        text.typeText("zebra ")
         app.buttons["Done"].tap()
+        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
 
-        XCTAssertTrue(app.staticTexts["The Hobbit"].waitForExistence(timeout: 5))
-        app.buttons["Edit source"].tap()
-        XCTAssertTrue(app.navigationBars["Edit Source"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.textFields.firstMatch.value as? String, "The Hobbit")
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Edit Source"].waitForNonExistence(timeout: 5))
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("zebra")
+        XCTAssertTrue(waitForCount(1, of: editButtons))
+        capture("Library search")
 
-        app.buttons["Remove source"].tap()
-        XCTAssertTrue(app.buttons["Add Source"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.navigationBars["Add Source"].waitForExistence(timeout: 2))
+        editButtons.firstMatch.tap()
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        app.swipeUp()
+        app.buttons["Delete passage"].tap()
+        XCTAssertTrue(app.staticTexts["Passage deleted"].waitForExistence(timeout: 5))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(waitForCount(1, of: editButtons))
     }
 
-    func testSelectionSurvivesChoosingATag() {
-        scanSamplePage()
-        let text = app.textViews["scannedText"]
-        let fullText = text.value as? String ?? ""
-        XCTAssertTrue(app.buttons["Save all text"].exists)
+    func testDarkMode() {
+        launch("-uiTestSamplePage", "-uiTestDark")
+        scan()
+        tapPageText()
+        assertDark()
+        capture("Pick, dark")
 
-        text.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: 60, dy: 40))
-            .doubleTap()
-        XCTAssertTrue(app.buttons["Save selected text"].waitForExistence(timeout: 5))
-
-        app.buttons["quote"].tap()
-        XCTAssertTrue(app.buttons["Save selected text"].exists)
-        capture("Selected text with a tag")
-
-        app.buttons["Save selected text"].tap()
-        XCTAssertTrue(app.buttons["Scan"].waitForExistence(timeout: 10))
-        app.buttons["View saved snippets"].tap()
-        XCTAssertTrue(app.navigationBars["Saved Snippets"].waitForExistence(timeout: 5))
-
-        let saved = app.cells.firstMatch.staticTexts.firstMatch.label
-        XCTAssertFalse(saved.isEmpty)
-        XCTAssertLessThan(saved.count, fullText.count)
-        XCTAssertTrue(fullText.contains(saved))
+        app.buttons["Save and copy 1 sentence"].tap()
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 5))
+        app.buttons["Library"].tap()
+        XCTAssertTrue(app.buttons["Edit passage"].waitForExistence(timeout: 5))
+        assertDark()
+        capture("Library, dark")
     }
 
-    func testResultsInDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        scanSamplePage()
-        capture("Results, dark")
-
-        app.buttons["Retake"].tap()
-        XCTAssertTrue(app.buttons["Scan"].waitForExistence(timeout: 5))
-        capture("Camera, dark")
-    }
-
-    private func launch(_ argument: String) {
-        app.launchArguments = [argument]
+    private func launch(_ arguments: String...) {
+        app.launchArguments = arguments
         app.launch()
     }
 
     private func scanSamplePage() {
         launch("-uiTestSamplePage")
-        app.buttons["Scan"].tap()
-        XCTAssertTrue(app.textViews["scannedText"].waitForExistence(timeout: 20))
+        scan()
+    }
+
+    private func scan() {
+        app.buttons["Scan page"].tap()
+        XCTAssertTrue(app.buttons["Save and copy the whole page"].waitForExistence(timeout: 20))
+    }
+
+    /// Taps the middle of the screen, which the sample page's text fills.
+    private func tapPageText() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Save and copy 1 sentence"].waitForExistence(timeout: 5))
+    }
+
+    private func waitForCount(_ count: Int, of query: XCUIElementQuery) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: query)
+        return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
+    }
+
+    /// Checks the screen's left edge, halfway down, where only the background shows.
+    private func assertDark() {
+        guard let image = app.screenshot().image.cgImage,
+              let context = CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return XCTFail("No screenshot") }
+        context.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+        guard let red = context.data?.load(as: UInt8.self) else { return XCTFail("No pixel") }
+        XCTAssertLessThan(red, 80)
     }
 
     private func capture(_ name: String) {
