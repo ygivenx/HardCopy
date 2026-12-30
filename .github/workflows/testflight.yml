@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/testflight.yml
       - ClikCopy.xcodeproj/**
+      - HardCopy/Assets.xcassets/AppIcon.appiconset/**
 
 permissions:
   contents: read
