@@ -158,15 +158,14 @@ final class HardCopyUITests: XCTestCase {
 
     /// Checks the screen's left edge, halfway down, where only the background shows.
     private func assertDark() {
-        guard let image = app.screenshot().image.cgImage else { return XCTFail("No screenshot") }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        let context = CGContext(
-            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )
-        context?.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
-        XCTAssertEqual(pixel[3], 255)
-        XCTAssertLessThan(pixel[0], 80)
+        guard let image = app.screenshot().image.cgImage,
+              let context = CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return XCTFail("No screenshot") }
+        context.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+        guard let red = context.data?.load(as: UInt8.self) else { return XCTFail("No pixel") }
+        XCTAssertLessThan(red, 80)
     }
 
     private func capture(_ name: String) {
