@@ -74,10 +74,10 @@ struct HardCopyTests {
 
     @Test func libraryGroupsByBookAndSearches() {
         let snippets = [
-            Snippet(text: "First", source: "Walden"),
-            Snippet(text: "Second", source: "Emma", tags: ["quote"]),
-            Snippet(text: "Third", source: ""),
-            Snippet(text: "Fourth", source: "Walden", tags: ["book-snippet"])
+            Snippet(text: "First", source: "Walden", timestamp: Date(timeIntervalSince1970: 1)),
+            Snippet(text: "Second", source: "Emma", tags: ["quote"], timestamp: Date(timeIntervalSince1970: 2)),
+            Snippet(text: "Third", source: "", timestamp: Date(timeIntervalSince1970: 3)),
+            Snippet(text: "Fourth", source: "Walden", tags: ["book-snippet"], timestamp: Date(timeIntervalSince1970: 4))
         ]
         let sections = LibrarySection.make(from: snippets)
         #expect(sections.map(\.book) == ["Walden", "No book", "Emma"])

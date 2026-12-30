@@ -17,10 +17,10 @@ struct Snippet: Identifiable, Codable {
     let source: String? // Optional: e.g., book title
     var tags: [String]
 
-    init(text: String, source: String? = nil, tags: [String] = []) {
+    init(text: String, source: String? = nil, tags: [String] = [], timestamp: Date = Date()) {
         self.id = UUID()
         self.text = text
-        self.timestamp = Date()
+        self.timestamp = timestamp
         self.source = source
         self.tags = tags
     }
