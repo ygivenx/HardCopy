@@ -14,11 +14,6 @@ final class HardCopyUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .light
-    }
-
-    override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
     }
 
     func testDeniedCameraOffersSettings() {
@@ -29,7 +24,9 @@ final class HardCopyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Scan page"].isEnabled)
         capture("Camera denied, light")
 
-        XCUIDevice.shared.appearance = .dark
+        launch("-uiTestCameraDenied", "-uiTestDark")
+        XCTAssertTrue(app.staticTexts["Camera access is off"].waitForExistence(timeout: 10))
+        assertDark()
         capture("Camera denied, dark")
     }
 
@@ -119,20 +116,22 @@ final class HardCopyUITests: XCTestCase {
     }
 
     func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        scanSamplePage()
+        launch("-uiTestSamplePage", "-uiTestDark")
+        scan()
         tapPageText()
+        assertDark()
         capture("Pick, dark")
 
         app.buttons["Save and copy 1 sentence"].tap()
         XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 5))
         app.buttons["Library"].tap()
         XCTAssertTrue(app.buttons["Edit passage"].waitForExistence(timeout: 5))
+        assertDark()
         capture("Library, dark")
     }
 
-    private func launch(_ argument: String) {
-        app.launchArguments = [argument]
+    private func launch(_ arguments: String...) {
+        app.launchArguments = arguments
         app.launch()
     }
 
@@ -155,6 +154,19 @@ final class HardCopyUITests: XCTestCase {
     private func waitForCount(_ count: Int, of query: XCUIElementQuery) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: query)
         return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
+    }
+
+    /// Checks the screen's left edge, halfway down, where only the background shows.
+    private func assertDark() {
+        guard let image = app.screenshot().image.cgImage else { return XCTFail("No screenshot") }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        context?.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+        XCTAssertEqual(pixel[3], 255)
+        XCTAssertLessThan(pixel[0], 80)
     }
 
     private func capture(_ name: String) {
