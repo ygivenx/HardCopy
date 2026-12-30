@@ -3,7 +3,7 @@
 ## ✅ Completed Steps
 
 - [x] Privacy Manifest created (PrivacyInfo.xcprivacy)
-- [x] Bundle ID configured (com.ygivenx.ClikCopy)
+- [x] Bundle ID configured (com.ygivenx.HardCopy.HardCopy)
 - [x] Version 1.0, Build 1 set
 - [x] Camera permission description added
 - [x] App Icon all sizes present (including 1024x1024)
@@ -97,7 +97,7 @@ xcodebuild -project HardCopy.xcodeproj \
    - Platform: iOS
    - Name: ClikCopy
    - Primary Language: English
-   - Bundle ID: com.ygivenx.ClikCopy
+   - Bundle ID: com.ygivenx.HardCopy.HardCopy
    - SKU: clikcopy-001 (or any unique identifier)
    - User Access: Full Access
 
@@ -259,7 +259,7 @@ open -a Simulator
 ## Quick Reference
 
 **App Name:** ClikCopy
-**Bundle ID:** com.ygivenx.ClikCopy
+**Bundle ID:** com.ygivenx.HardCopy.HardCopy
 **Version:** 1.0
 **Build:** 1
 **Category:** Productivity
