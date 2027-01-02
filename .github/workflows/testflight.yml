@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   archive:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
   upload:
     needs: archive
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     # Holds the Apple key, and should allow only the main branch
     environment: testflight
