@@ -14,18 +14,18 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pick an iPhone simulator
+      - name: Pick an iOS 27 iPhone simulator
         run: |
           xcodebuild -version
           xcrun simctl list devices available
           id=$(xcrun simctl list devices available --json | jq -r '
             [.devices | to_entries[]
-              | select(.key | test("iOS-(1[89]|[2-9][0-9])-"))
+              | select(.key | test("iOS-27-"))
               | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
           test -n "$id" && test "$id" != null
           echo "SIMULATOR_ID=$id" >> "$GITHUB_ENV"
